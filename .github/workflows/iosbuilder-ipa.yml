@@ -1,5 +1,4 @@
 # Builds Metrolist's unsigned iOS app as dist/Metrolist.ipa on a Mac running iOS Builder.
-# Add this to a fork as .github/workflows/iosbuilder-ipa.yml.
 name: iOSBuilder IPA
 
 on: workflow_dispatch
@@ -20,6 +19,30 @@ jobs:
           home="$(/usr/libexec/java_home -v 25)"
           "$home/bin/java" -version
           echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+
+      # Xcode's built-in git client can wait forever on a Keychain prompt when xcodebuild runs without a
+      # terminal. Make every xcodebuild that resolves packages use the system git instead.
+      - name: Use system git for Swift packages
+        run: |
+          shim="$RUNNER_TEMP/xcodebuild-shim"
+          mkdir -p "$shim"
+          cat > "$shim/xcodebuild" <<'EOF'
+          #!/bin/bash
+          for arg in "$@"; do
+            case "$arg" in
+              archive|build|-resolvePackageDependencies) exec /usr/bin/xcodebuild "$@" -scmProvider system ;;
+            esac
+          done
+          exec /usr/bin/xcodebuild "$@"
+          EOF
+          chmod +x "$shim/xcodebuild"
+          echo "$shim" >> "$GITHUB_PATH"
+
+      # Resolves sentry-cocoa into the same DerivedData folder the archive uses, with a time limit so a
+      # stuck download fails instead of hanging the build.
+      - name: Resolve Swift packages
+        timeout-minutes: 30
+        run: xcodebuild -resolvePackageDependencies -project iosApp/iosApp.xcodeproj -scheme iosApp
 
       - name: Build the IPA
         run: ./scripts/build_ios.sh --ipa
