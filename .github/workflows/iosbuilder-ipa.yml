@@ -7,7 +7,7 @@ jobs:
   ipa:
     name: Build Metrolist.ipa
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 240   # the first build downloads Kotlin/Native and compiles everything
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,6 +43,13 @@ jobs:
       - name: Resolve Swift packages
         timeout-minutes: 30
         run: xcodebuild -resolvePackageDependencies -project iosApp/iosApp.xcodeproj -scheme iosApp
+
+      # Builds the framework the archive's "Compile Kotlin Multiplatform Framework" phase embeds, as Metrolist's
+      # CI does. Here its progress shows in the log; inside xcodebuild it only appears once the phase ends.
+      - name: Compile the Kotlin framework
+        env:
+          CONFIGURATION: Release
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-configuration-cache
 
       - name: Build the IPA
         run: ./scripts/build_ios.sh --ipa
