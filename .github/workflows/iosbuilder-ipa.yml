@@ -1,0 +1,30 @@
+# Builds Metrolist's unsigned iOS app as dist/Metrolist.ipa on a Mac running iOS Builder.
+# Add this to a fork as .github/workflows/iosbuilder-ipa.yml.
+name: iOSBuilder IPA
+
+on: workflow_dispatch
+
+jobs:
+  ipa:
+    name: Build Metrolist.ipa
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive   # metroproto and libopus are needed by the Gradle build
+
+      # Gradle refuses anything but Java 25 (25.0.5.1 or newer). Fails here if it isn't installed.
+      - name: Use Java 25
+        run: |
+          home="$(/usr/libexec/java_home -v 25)"
+          "$home/bin/java" -version
+          echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+
+      - name: Build the IPA
+        run: ./scripts/build_ios.sh --ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Metrolist-iOS-IPA
+          path: dist/Metrolist.ipa
