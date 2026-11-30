@@ -52,11 +52,24 @@ jobs:
 
       # Builds the framework the archive's "Compile Kotlin Multiplatform Framework" phase embeds, as Metrolist's
       # CI does. Here its progress shows in the log; inside xcodebuild it only appears once the phase ends.
+      # The link prints nothing for a long time, so log a status line every 5 minutes: a gap in the times
+      # means the Mac slept; little CPU with low free memory means it's short of memory.
       - name: Compile the Kotlin framework
+        timeout-minutes: 120
         env:
           CONFIGURATION: Release
         run: |
+          echo "This Mac has $(( $(sysctl -n hw.memsize) / 1073741824 )) GB of memory."
           ./gradlew --stop   # idle daemons from earlier builds keep their memory
+          (
+            while sleep 300; do
+              java=$(ps -Ao pcpu=,rss=,comm= | awk '/java/ { c += $1; m += $2 } END { printf "java %.0f%% CPU, %.1f GB", c, m / 1048576 }')
+              free=$(memory_pressure -Q 2>/dev/null | awk -F': ' '/percentage/ { print $2 }')
+              echo "[$(date +%H:%M)] still compiling: $java; free memory ${free:-unknown}"
+            done
+          ) &
+          status=$!
+          trap 'pkill -P $status 2>/dev/null; kill $status 2>/dev/null; true' EXIT   # sleep too, or it holds the log open
           ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-configuration-cache
 
       - name: Build the IPA
