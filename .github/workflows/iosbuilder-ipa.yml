@@ -8,6 +8,12 @@ jobs:
     name: Build Metrolist.ipa
     runs-on: macos-latest
     timeout-minutes: 240   # the first build downloads Kotlin/Native and compiles everything
+    # Release linking of the Kotlin framework needs more than gradle.properties' 4 GB heap. These are
+    # Metrolist's iOS CI settings. Set for the whole job, so Xcode's Gradle phase reuses the same daemon.
+    env:
+      GRADLE_OPTS: >-
+        -Dorg.gradle.jvmargs="-XX:MaxRAMPercentage=60.0 -XX:+UseParallelGC -Dkotlin.daemon.jvm.options=-XX:MaxRAMPercentage=60.0"
+      ORG_GRADLE_PROJECT_org.gradle.workers.max: "2"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,7 +55,9 @@ jobs:
       - name: Compile the Kotlin framework
         env:
           CONFIGURATION: Release
-        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-configuration-cache
+        run: |
+          ./gradlew --stop   # idle daemons from earlier builds keep their memory
+          ./gradlew :shared:linkReleaseFrameworkIosArm64 --no-configuration-cache
 
       - name: Build the IPA
         run: ./scripts/build_ios.sh --ipa
