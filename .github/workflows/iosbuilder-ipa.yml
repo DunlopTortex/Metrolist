@@ -9,9 +9,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 240   # the first build downloads Kotlin/Native and compiles everything
     # Release linking of the Kotlin framework needs more than gradle.properties' 4 GB heap. These are
-    # Metrolist's iOS CI settings. Set for the whole job, so Xcode's Gradle phase reuses the same daemon.
+    # Metrolist's iOS CI settings, set for the whole job so Xcode's Gradle phase gets them too. No daemon:
+    # iOS Builder stops a build's processes, but a Gradle daemon outlives it and keeps its memory.
     env:
       GRADLE_OPTS: >-
+        -Dorg.gradle.daemon=false
         -Dorg.gradle.jvmargs="-XX:MaxRAMPercentage=60.0 -XX:+UseParallelGC -Dkotlin.daemon.jvm.options=-XX:MaxRAMPercentage=60.0"
       ORG_GRADLE_PROJECT_org.gradle.workers.max: "2"
     steps:
@@ -60,7 +62,6 @@ jobs:
           CONFIGURATION: Release
         run: |
           echo "This Mac has $(( $(sysctl -n hw.memsize) / 1073741824 )) GB of memory."
-          ./gradlew --stop   # idle daemons from earlier builds keep their memory
           (
             while sleep 300; do
               java=$(ps -Ao pcpu=,rss=,comm= | awk '/java/ { c += $1; m += $2 } END { printf "java %.0f%% CPU, %.1f GB", c, m / 1048576 }')
